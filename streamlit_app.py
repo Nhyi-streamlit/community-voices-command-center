@@ -30,25 +30,25 @@ SNOWFLAKE_BLUE = "#29B5E8"
 # ── Google Sheets auth & fetch ─────────────────────────────────────────────────
 
 def _secrets():
+    # Try st.secrets first (Streamlit Cloud / local secrets.toml)
+    rt = ci = cs = sid = ""
     try:
-        return {
-            "refresh_token": st.secrets.get("GOOGLE_REFRESH_TOKEN", ""),
-            "client_id":     st.secrets.get("GOOGLE_CLIENT_ID", ""),
-            "client_secret": st.secrets.get("GOOGLE_CLIENT_SECRET", ""),
-            "spreadsheet_id": st.secrets.get("GOOGLE_SPREADSHEET_ID",
-                                st.secrets.get("SPREADSHEET_ID", SPREADSHEET_ID)),
-        }
+        rt  = st.secrets["GOOGLE_REFRESH_TOKEN"]
+        ci  = st.secrets["GOOGLE_CLIENT_ID"]
+        cs  = st.secrets["GOOGLE_CLIENT_SECRET"]
+        sid = st.secrets.get("GOOGLE_SPREADSHEET_ID",
+              st.secrets.get("SPREADSHEET_ID", SPREADSHEET_ID))
     except Exception:
-        return {
-            "refresh_token": os.environ.get("GOOGLE_REFRESH_TOKEN", ""),
-            "client_id":     os.environ.get("GOOGLE_CLIENT_ID", ""),
-            "client_secret": os.environ.get("GOOGLE_CLIENT_SECRET", ""),
-            "spreadsheet_id": os.environ.get("GOOGLE_SPREADSHEET_ID",
-                                os.environ.get("SPREADSHEET_ID", SPREADSHEET_ID)),
-        }
+        pass
+    # Fall back to env vars if any key is still missing
+    if not rt:  rt  = os.environ.get("GOOGLE_REFRESH_TOKEN", "")
+    if not ci:  ci  = os.environ.get("GOOGLE_CLIENT_ID", "")
+    if not cs:  cs  = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+    if not sid: sid = os.environ.get("GOOGLE_SPREADSHEET_ID",
+                      os.environ.get("SPREADSHEET_ID", SPREADSHEET_ID))
+    return {"refresh_token": rt, "client_id": ci, "client_secret": cs, "spreadsheet_id": sid}
 
 
-@st.cache_data(ttl=300)
 def _get_access_token(refresh_token: str, client_id: str, client_secret: str) -> str:
     resp = requests.post(
         "https://oauth2.googleapis.com/token",
@@ -64,7 +64,6 @@ def _get_access_token(refresh_token: str, client_id: str, client_secret: str) ->
     return resp.json()["access_token"]
 
 
-@st.cache_data(ttl=300)
 def _read_range(range_name: str, spreadsheet_id: str, token: str) -> list[list]:
     url = (
         f"https://sheets.googleapis.com/v4/spreadsheets/{spreadsheet_id}"
@@ -108,7 +107,8 @@ def load_all_data() -> dict:
             "error":    None,
         }
     except Exception as exc:
-        return {"error": str(exc)}
+        import traceback
+        return {"error": f"{exc}\n{traceback.format_exc()}"}
 
 
 # ── Date helpers ───────────────────────────────────────────────────────────────
